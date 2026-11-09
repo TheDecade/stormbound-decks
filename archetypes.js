@@ -1,13 +1,13 @@
 "use strict";
 /* Deck-type guessing from the cards seen in a game: a JavaScript port of stormbound/archetypes.py (the Stormbound project, plan.md 12.16).
    A profile (an archetype file: data/decks/archetypes/<name>.json) says what a type of deck looks like:
-     {format: "archetype", name, title, faction, archetype (rush|tempo|midrange|control|combo, or two joined by "/"), type,
+     {format: "archetype", name, title, faction, archetype (rush|midrange|control|burn|engine, or two joined by "/"), type,
       groups: {"0": [core cards], "1": [common], "2": [uncommon], ...}, weights: {"0": 1.0, "1": 0.6, ...}}
    The group numbers are depth levels; a card is in one group only; a card in no group is off-list. A level without a weight gets the
    weight of the level before it times FALL. Same formulas, constants and tie-breaks as the Python code (tests/test_archetypes_parity.py
    runs both on the same cases). Nothing here names a card. The visibility correction (a card only shows once played) is not applied. */
 const AR = (() => {
-  const ARCHETYPES = ["rush", "tempo", "midrange", "control", "combo"];
+  const ARCHETYPES = ["rush", "midrange", "control", "burn", "engine"];
   const FACTION_NAMES = { winter_pact: "Winter Pact", winter: "Winter Pact", swarm: "Swarm of the East", ironclad: "Ironclad Union", shadowfen: "Shadowfen Cabal" };
   const UNKNOWN = "Unknown";
   const Q_TOP = 0.95, Q_OFF = 0.03, Q_OTHER = 0.10, FALL = 0.5, POS = 0.6, NEG = 0.15, TOTAL = 3.0;
