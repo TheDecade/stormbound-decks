@@ -20,6 +20,9 @@ function load() {
   if (!Array.isArray(state.fragments)) state.fragments = [];
   if (!Array.isArray(state.games)) state.games = [];
   if (typeof state.current !== "string") state.current = "";
+  for (const r of [...state.fragments, ...state.games]) if (r.my_deck && !r.my_id) {  // older results knew the deck by name: link them by id, so a rename keeps them
+    const d = state.decks.find(x => x.mine && x.name === r.my_deck); if (d) r.my_id = d.id;
+  }
 }
 /** The deck I play now (one of my decks), or undefined. */
 const currentDeck = () => state.decks.find(d => d.mine && d.saved !== false && d.id === state.current);
@@ -35,6 +38,8 @@ function toast(msg) {
 function route() {
   if (location.hash === "#/tools") return renderTools();
   if (location.hash === "#/types") return renderTypes();
+  const st = location.hash.match(/^#\/stats(?:\/(.+))?$/);
+  if (st) return renderStats(st[1]);
   const m = location.hash.match(/^#\/deck\/([^/]+)(\/edit)?$/);
   const d = m && state.decks.find(x => x.id === m[1]);
   if (d) { if (m[2] || d.saved === false) renderEditor(d.id); else renderView(d.id); } else renderList();
@@ -61,9 +66,9 @@ function renderList() {
   const g = groupDecks();
   let h = `<div class="bar"><h1>Stormbound Decks</h1><button id="tools">⚔ Battle tools</button></div><div class="scroll">`;
   const mine = state.decks.filter(d => d.mine).sort((x, y) => y.updated - x.updated), cur = currentDeck();
-  h += `<div class="mydecks"><h3>My decks <span class="dim">the decks I play; the one marked ● is used for Won / Lost</span></h3>` +
+  h += `<div class="mydecks"><h3>My decks <span class="dim">the decks I play; the one marked ● is used for Won / Lost</span><button id="mystats">Stats</button></h3>` +
     (mine.map(d => `<div class="deckrow mine f-${d.faction}" data-id="${d.id}"><button class="use ${cur && cur.id === d.id ? "on" : ""}" data-use="${d.id}" aria-label="Play with this deck">${cur && cur.id === d.id ? "●" : "○"}</button>
-      <span class="nm">${d.saved === false ? "Unsaved draft" : esc(d.name || "Untitled")}<small>${FACTIONS[d.faction]}${d.archetype ? " · " + esc(d.archetype) : ""}</small></span>
+      <span class="nm">${d.saved === false ? "Unsaved draft" : esc(d.name || "Untitled")}<small>${FACTIONS[d.faction]}${d.archetype ? " · " + esc(d.archetype) : ""}${deckRecord(d.id) ? " · " + deckRecord(d.id) : ""}</small></span>
       <span class="meta ${d.cards.length === DECK_SIZE ? "full" : ""}">${d.cards.length}/${DECK_SIZE}</span></div>`).join("") || `<div class="hint left">No deck of mine yet.</div>`) +
     `<button id="newmine">+ My deck</button></div>`;
   if (!state.decks.some(d => !d.mine)) h += `<div class="empty">No decks yet.<br>Tap <b>+ New deck</b> to start.</div>`;
@@ -94,6 +99,7 @@ function renderList() {
   $("#new").onclick = () => pickFaction(false);
   $("#newmine").onclick = () => pickFaction(true);
   $("#types").onclick = () => { location.hash = "#/types"; };
+  $("#mystats").onclick = () => { location.hash = "#/stats"; };
   $("#tools").onclick = () => { location.hash = "#/tools"; };
   $("#exp").onclick = exportBackup;
   $("#expc").onclick = () => exportForPc(state.decks.filter(d => d.saved !== false), state.fragments);
@@ -248,7 +254,7 @@ function importBackup() {
             if (!fr.id || haveF.has(fr.id) || !cards.length || !fac) continue;
             const mineCards = (fr.my_cards || []).map(x => BYID[x] ? x : byName[norm(x)]).filter(Boolean);
             state.fragments.push({ id: fr.id, game: fr.game || "", cards, faction: fac, turns: fr.turns || fr.turns_seen || null, date: fr.date || new Date().toISOString().slice(0, 10), updated: fr.updated || Date.now(),
-              ...(fr.result === "win" || fr.result === "loss" ? { result: fr.result } : {}), ...(fr.my_deck ? { my_deck: fr.my_deck, my_cards: mineCards } : {}) });
+              ...(fr.result === "win" || fr.result === "loss" ? { result: fr.result } : {}), ...(fr.my_deck ? { my_deck: fr.my_deck, my_cards: mineCards } : {}), ...(fr.my_id ? { my_id: fr.my_id } : {}) });
             nf++;
           }
           const haveG = new Set(state.games.map(x => x.game));
@@ -280,7 +286,8 @@ function fragmentsDialog() {
     $("#cancel").onclick = () => { closeModal(); if (!location.hash || location.hash === "#/") renderList(); };
     $("#stats").onclick = statsDialog;
     o.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
-      if (!confirm("Delete this fragment?")) return;
+      const gone = state.fragments.find(f => f.id === b.dataset.del);
+      if (!confirm(gone && gone.result ? "Delete this fragment? Its Won / Lost result leaves your deck stats too." : "Delete this fragment?")) return;
       state.fragments = state.fragments.filter(f => f.id !== b.dataset.del); save(); draw();
     });
   };
@@ -541,7 +548,7 @@ function renderView(id) {
   const stat = (v, l) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`;
   $("#app").innerHTML = `
     <div class="bar f-${deck.faction}"><button class="ghost" id="back">‹ Decks</button><h1>${esc(deck.name || "Untitled")}</h1>
-      <button id="vdet">Details</button><button class="primary" id="vedit">Edit cards</button></div>
+      ${deck.mine ? `<button id="vstats">Stats${deckRecord(deck.id) ? " " + deckRecord(deck.id) : ""}</button>` : ""}<button id="vdet">Details</button><button class="primary" id="vedit">Edit cards</button></div>
     <div class="scroll vview">
       <div class="badges f-${deck.faction}"><span class="fbadge">${FACTIONS[deck.faction]}</span>${deck.mine ? `<span class="badge ok">My deck</span>` : ""}${deck.archetype ? `<span class="badge">${esc(deck.archetype)}</span>` : ""}${deck.type ? `<span class="badge">${esc(deck.type)}</span>` : ""}
         <span class="badge ${n === DECK_SIZE ? "ok" : ""}">${n}/${DECK_SIZE} cards</span></div>
@@ -556,6 +563,7 @@ function renderView(id) {
   $("#back").onclick = () => { location.hash = "#/"; };
   $("#vedit").onclick = () => { location.hash = "#/deck/" + deck.id + "/edit"; };
   $("#vdet").onclick = () => deckDialog(deck);
+  if (deck.mine) $("#vstats").onclick = () => { location.hash = "#/stats/" + deck.id; };
   $(".vgrid")?.addEventListener("click", e => { const c = e.target.closest("[data-id]"); if (c) preview(deck, c.dataset.id, true); });
 }
 

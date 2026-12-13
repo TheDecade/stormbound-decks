@@ -142,13 +142,13 @@ function gameFaction() {
 /** Save how the game ended (win | loss) with the deck I played: on the game's fragment when it has one (or can have one), else as a game record. */
 function recordGame(result) {
   const my = currentDeck(), ids = playedCards().slice(0, DECK_SIZE), fac = gameFaction(), day = new Date().toISOString().slice(0, 10);
-  const mine = my ? { my_deck: my.name || "Untitled", my_cards: my.cards.slice() } : {};
+  const mine = my ? { my_id: my.id, my_deck: my.name || "Untitled", my_cards: my.cards.slice() } : {};
   const at = state.fragments.findIndex(f => f.game === T.game);
   if (ids.length && fac) {  // the cards seen are kept as a fragment, as Create fragment would
     const had = at >= 0 ? state.fragments[at] : null, lastWithCards = T.turns.reduce((m, t, i) => t.cards.length ? i + 1 : m, 0);
     const rec = { ...(had || {}), id: had ? had.id : uid(), game: T.game, cards: ids, faction: fac, date: had ? had.date : day,
       turns: Math.max(T.turns.filter(t => t.done).length, lastWithCards), updated: Date.now(), result, ...mine };
-    if (!my) { delete rec.my_deck; delete rec.my_cards; }
+    if (!my) { delete rec.my_deck; delete rec.my_cards; delete rec.my_id; }
     if (at >= 0) state.fragments[at] = rec; else state.fragments.push(rec);
     state.games = state.games.filter(g => g.game !== T.game);
   } else {
@@ -159,15 +159,22 @@ function recordGame(result) {
   save();
 }
 function resultDialog() {
-  const my = currentDeck(), n = playedCards().length;
+  const mine = state.decks.filter(d => d.mine && d.saved !== false), my = currentDeck(), n = playedCards().length, fac = gameFaction();
+  const fromCards = playedCards().some(i => BYID[i].faction !== "neutral");  // the cards already tell the faction
   const o = openModal(`<div class="modal"><h2>How did the game end?</h2>
-    <p class="hint left">${my ? `You played <b>${esc(my.name || "Untitled")}</b>.` : `No deck of yours is chosen: the result is saved without a deck.`} ${n} card${n === 1 ? "" : "s"} seen from the opponent${gameFaction() ? ` (${FACTIONS[gameFaction()]})` : ", faction not known"}.</p>
+    ${mine.length ? `<div class="field"><label>I played with</label><select id="rmy"><option value="">– no deck chosen –</option>${mine.map(d => `<option value="${d.id}" ${my && my.id === d.id ? "selected" : ""}>${esc(d.name || "Untitled")} (${FACTIONS[d.faction]})</option>`).join("")}</select></div>`
+      : `<p class="hint left">You have no deck of yours yet (<b>+ My deck</b> on the first page): the result is saved without a deck.</p>`}
+    ${fromCards ? "" : `<div class="field"><label>Opponent faction</label><div class="factions">${Object.entries(FACTIONS).map(([k, name]) => `<button type="button" class="f-${k} ${T.faction === k ? "sel" : ""}" data-rf="${k}">${name}</button>`).join("")}</div></div>`}
+    <p class="hint left">${n} card${n === 1 ? "" : "s"} seen from the opponent${fac ? ` (${FACTIONS[fac]})` : ", faction not known"}. The result and these cards go in the stats of your deck.</p>
     <div class="actions res"><button class="primary" id="rwin">Won</button><button class="danger" id="rloss">Lost</button></div>
     <div class="actions"><button id="rcancel">Back to the game</button><button id="rskip">Skip: don't save a result</button></div></div>`);
-  $("#rcancel").onclick = closeModal;
+  if ($("#rmy")) $("#rmy").onchange = e => { state.current = e.target.value; save(); };
+  o.querySelectorAll("[data-rf]").forEach(x => x.onclick = () => { T.faction = x.dataset.rf; hsave(); resultDialog(); });
+  $("#rcancel").onclick = () => { closeModal(); drawInput(); recalc(); };
   $("#rskip").onclick = () => { closeModal(); resetGame(); };
   for (const [id, r, word] of [["rwin", "win", "Won"], ["rloss", "loss", "Lost"]]) $("#" + id).onclick = () => {
-    recordGame(r); closeModal(); resetGame(); toast(`${word} saved${my ? " with " + (my.name || "Untitled") : ""}`);
+    const deck = currentDeck();
+    recordGame(r); closeModal(); resetGame(); toast(`${word} saved${deck ? " in the stats of " + (deck.name || "Untitled") : ""}`);
   };
 }
 function drawSugg(q) {

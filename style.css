@@ -285,3 +285,12 @@ details.few summary{cursor:pointer;padding:6px 0}
 .tabs.always button.on{background:var(--accent);color:#221a00;font-weight:700}
 #tybody h3 .dn{text-transform:none;letter-spacing:0;font-size:16px;color:var(--text)}
 .bar .ghost{white-space:nowrap}
+
+/* my deck stats */
+.mydecks h3 button{float:right;font-size:13px;padding:6px 14px}
+.strow{display:flex;justify-content:space-between;gap:10px;padding:5px 10px;font-size:14px}
+.stgame{border-top:1px solid var(--line);padding:8px 10px}
+.sthead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sthead button{font-size:13px;padding:6px 10px}
+.sthead button[data-flip]{margin-left:auto}
+.stcards{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
